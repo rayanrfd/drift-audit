@@ -42,7 +42,7 @@ Inventaire des 47 fichiers `.py` du dépôt (hors `.venv`). Archivage fait le 24
 | `experiments/phase2_healthbench.py` | Rejoue les pipelines features sur HealthBench. | Phase 2 HealthBench | — | oui (point de comparaison) | garder |
 | `experiments/generate_healthbench.py` | Génère `a_hb` / `a_bis_hb` / `b_hb`. | Phase 2 HealthBench | — | oui (§2.1, à étendre `--configs`) | garder |
 | `experiments/phase3_clinical.py` | Run Richter unique H0/H1 sur scores cliniques alignés. | P1-5 | `tests/test_phase3_clinical.py` | oui (P1-5) | garder |
-| `experiments/fpr_permutation.py` | FPR empirique par permutations conjointes (Test 1). | Phase 1 (à généraliser) | — | oui (§2.1, P1-6, P2-9) | garder |
+| `experiments/fpr_permutation.py` | FPR empirique par permutations conjointes (`--score-source formality|features|clinical`). | P1-6 | `tests/test_fpr_permutation.py` | oui (§2.1, P1-6, P2-9) | garder |
 | `experiments/test9_repeat.py` | 50 répétitions reprenables des pipelines features. | Phase 2 | — | oui (modèle dose-réponse P1-7b) | garder |
 | `experiments/test9_analyze.py` | Tableau et boxplot des résultats du Test 9. | Phase 2 | — | non | garder |
 | `analysis/flatten_responses.py` | Dérive `b_structure` en aplatissant le Markdown, sans appel API. | Phase 2 | `phase2_sparse.py` | oui (modèle P1-7) | garder |

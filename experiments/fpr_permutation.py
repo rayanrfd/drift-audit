@@ -29,6 +29,9 @@ Usage
     python fpr_permutation.py                 # 20 runs contrôle négatif + 20 runs détection
     python fpr_permutation.py --runs 50
     python fpr_permutation.py --skip-detection # contrôle négatif seulement (plus rapide)
+    python fpr_permutation.py --score-source clinical --ref a_hb --h0 a_bis_hb --h1 b_hb \\
+        --runs 60 --seed0 0 --scores-dir tests/fixtures/synthetic_clinical \\
+        --out tests/results/fpr_clinical_synthetic.json
 """
 
 import argparse
@@ -40,22 +43,38 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
+from drift_audit.audit.phi import Phi, PhiMulti
 from drift_audit.audit.sequential import audit_testing
+from drift_audit.audit.sequential_multi import audit_multi
 from drift_audit.config import (
     ALPHA,
     AUDIT_BATCH_SIZE,
     AUDIT_EPS,
+    DATA_DIR,
     FIGURES_DIR,
     MODEL_A,
     MODEL_A_BIS,
+    MODEL_A_BIS_HB,
+    MODEL_A_HB,
     MODEL_B,
+    MODEL_B_HB,
     RESULTS_DIR,
 )
-from drift_audit.evaluate import get_aligned_scores
-from drift_audit.audit.phi import Phi
+from drift_audit.storage import file_hash, require_overwrite
+from drift_audit.paths import PROJECT_ROOT
 
 OUT_DIR = FIGURES_DIR
 LOG_THRESHOLD = math.log(1.0 / ALPHA)
+NAMED_CONFIGS = {
+    "a": MODEL_A,
+    "a_bis": MODEL_A_BIS,
+    "b": MODEL_B,
+    "a_hb": MODEL_A_HB,
+    "a_bis_hb": MODEL_A_BIS_HB,
+    "b_hb": MODEL_B_HB,
+}
+TEST1_TRIPLE = ("a", "a_bis", "b")
+OFFICIAL_SUMMARY = RESULTS_DIR / "fpr_summary.json"
 
 
 # --------------------------------------------------------------------------
@@ -77,13 +96,97 @@ def wilson_interval(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     return (max(0.0, center - margin), min(1.0, center + margin))
 
 
+def is_test1(score_source: str, ref: str, h0: str, h1: str) -> bool:
+    return score_source == "formality" and (ref, h0, h1) == TEST1_TRIPLE
+
+
+def default_out_path(score_source: str, ref: str, h0: str, h1: str) -> Path:
+    """fpr_summary.json seulement pour le Test 1 (formalité a / a_bis / b)."""
+    if is_test1(score_source, ref, h0, h1):
+        return RESULTS_DIR / "fpr_summary.json"
+    if score_source == "clinical":
+        return PROJECT_ROOT / "tests" / "results" / f"fpr_clinical_{ref}_vs_{h1}.json"
+    return RESULTS_DIR / f"fpr_{score_source}_{ref}_vs_{h1}.json"
+
+
+def figure_paths(out_json: Path, fig_dir: Path | None = None) -> dict[str, Path]:
+    """Noms historiques pour le Test 1, préfixe du JSON sinon."""
+    stem = "fpr" if out_json.name == "fpr_summary.json" else out_json.stem
+    base = Path(fig_dir) if fig_dir is not None else FIGURES_DIR
+    return {
+        "trajectories": base / f"{stem}_trajectories.png",
+        "wealth_hist": base / f"{stem}_wealth_hist.png",
+        "detection_times": base / f"{stem}_detection_times.png",
+    }
+
+
+def refuse_official_results(
+    out_json: Path, score_source: str, ref: str, h0: str, h1: str
+) -> None:
+    resolved = Path(out_json).resolve()
+    summary = OFFICIAL_SUMMARY.resolve()
+    official_dir = RESULTS_DIR.resolve()
+    if resolved == summary and not is_test1(score_source, ref, h0, h1):
+        raise SystemExit("Ne jamais ecraser outputs/results/fpr_summary.json")
+    if score_source == "clinical" and (
+        resolved.parent == official_dir or official_dir in resolved.parents
+    ):
+        raise SystemExit(
+            "Refus d'écrire un FPR clinical dans outputs/results/. "
+            "Utiliser --out tests/results/..."
+        )
+
+
+def score_path_for(
+    score_source: str,
+    name: str,
+    scores_dir: Path | None = None,
+) -> Path:
+    if score_source == "formality":
+        return DATA_DIR / "scores_formality" / f"{name}.jsonl"
+    if score_source == "features":
+        return DATA_DIR / "scores_features" / f"{name}.jsonl"
+    if score_source == "clinical":
+        from drift_audit.evaluate_clinical import (
+            clinical_adequacy_path,
+            default_clinical_dir,
+        )
+
+        directory = Path(scores_dir) if scores_dir is not None else default_clinical_dir()
+        return clinical_adequacy_path(directory, name)
+    raise SystemExit(f"--score-source inconnu : {score_source}")
+
+
+def score_file_records(
+    score_source: str,
+    names: tuple[str, ...],
+    scores_dir: Path | None = None,
+) -> dict[str, dict[str, str | None]]:
+    records: dict[str, dict[str, str | None]] = {}
+    for name in names:
+        path = score_path_for(score_source, name, scores_dir)
+        records[name] = {
+            "path": str(path),
+            "hash": file_hash(path) if path.exists() else None,
+        }
+    return records
+
+
 # --------------------------------------------------------------------------
 # Runs
 # --------------------------------------------------------------------------
 
+def _audit_once(sx: np.ndarray, sy: np.ndarray) -> tuple[list[float], int | None]:
+    if sx.ndim == 1:
+        return audit_testing(sx.tolist(), sy.tolist(), Phi(), verbose=False)
+    return audit_multi(
+        sx.tolist(), sy.tolist(), PhiMulti(sx.shape[1]), verbose=False
+    )
+
+
 def run_permutations(
-    scores_x: list[float],
-    scores_y: list[float],
+    scores_x: list,
+    scores_y: list,
     n_runs: int,
     label: str,
     seed0: int = 0,
@@ -102,12 +205,7 @@ def run_permutations(
         # seed torch : contrôle l'init de phi et le dropout, pour reproductibilité
         torch.manual_seed(seed)
 
-        history, detected_at = audit_testing(
-            sx[perm].tolist(),
-            sy[perm].tolist(),
-            Phi(),                 # phi NEUVE à chaque run (sinon fuite entre runs)
-            verbose=False,
-        )
+        history, detected_at = _audit_once(sx[perm], sy[perm])
         results.append({
             "run": run,
             "seed": seed,
@@ -121,6 +219,45 @@ def run_permutations(
               f"logW final {history[-1]:+.3f}, max {max(history):+.3f} — {flag}")
 
     return results
+
+
+def load_aligned_pairs(
+    score_source: str,
+    ref: str,
+    h0: str,
+    h1: str,
+    scores_dir: Path | None = None,
+):
+    """Charge trois flux appariés. N'importe evaluate que pour la formalité."""
+    for name in (ref, h0, h1):
+        if name not in NAMED_CONFIGS:
+            raise SystemExit(f"Config inconnue : {name}. Connues : {sorted(NAMED_CONFIGS)}")
+    if score_source == "formality":
+        from drift_audit.evaluate import get_aligned_scores
+
+        cfg_ref, cfg_h0, cfg_h1 = (NAMED_CONFIGS[ref], NAMED_CONFIGS[h0], NAMED_CONFIGS[h1])
+        return get_aligned_scores(cfg_ref, cfg_h0, cfg_h1)
+    if score_source == "features":
+        from drift_audit.replay_features import load_aligned_feature_matrices
+
+        matrices, _ = load_aligned_feature_matrices(
+            (ref, h0, h1),
+            DATA_DIR / "scores_features",
+            DATA_DIR / "responses",
+        )
+        return matrices
+    if score_source == "clinical":
+        from drift_audit.evaluate_clinical import (
+            default_clinical_dir,
+            get_aligned_clinical_from_dir,
+        )
+
+        directory = Path(scores_dir) if scores_dir is not None else default_clinical_dir()
+        aligned = get_aligned_clinical_from_dir(directory, (ref, h0, h1))
+        return aligned.scores
+    raise SystemExit(
+        f"--score-source doit être formality, features ou clinical, pas {score_source}"
+    )
 
 
 def summarize(results: list[dict], label: str, n_samples: int) -> dict:
@@ -169,13 +306,13 @@ def plot_spaghetti(results_h0: list[dict], results_h1: list[dict] | None, path: 
     for i, r in enumerate(results_h0):
         x = np.arange(len(r["history"])) * AUDIT_BATCH_SIZE
         ax.plot(x, r["history"], color="gray", lw=1, alpha=0.5,
-                label="a vs a_bis (controle negatif)" if i == 0 else None)
+                label="H0 (controle negatif)" if i == 0 else None)
 
     if results_h1:
         for i, r in enumerate(results_h1):
             x = np.arange(len(r["history"])) * AUDIT_BATCH_SIZE
             ax.plot(x, r["history"], color="#D85A30", lw=1.2, alpha=0.6,
-                    label="a vs b (detection)" if i == 0 else None)
+                    label="H1 (detection)" if i == 0 else None)
 
     ax.axhline(LOG_THRESHOLD, color="red", ls="--", lw=1.2,
                label=f"seuil = {LOG_THRESHOLD:.2f}")
@@ -213,7 +350,7 @@ def plot_final_wealth_hist(results_h0: list[dict], path: Path) -> None:
 
 
 def plot_detection_times(results_h1: list[dict], path: Path) -> None:
-    """Distribution du temps de détection (a vs b)."""
+    """Distribution du temps de détection (H1)."""
     times = [r["detected_at"] for r in results_h1 if r["detected_at"] is not None]
     n_miss = sum(1 for r in results_h1 if r["detected_at"] is None)
     if not times:
@@ -226,7 +363,7 @@ def plot_detection_times(results_h1: list[dict], path: Path) -> None:
                label=f"mediane = {np.median(times):.0f}")
     ax.set_xlabel("echantillons avant declenchement")
     ax.set_ylabel("nombre de runs")
-    title = f"a vs b : temps de detection sur {len(results_h1)} reordonnancements"
+    title = f"H1 : temps de detection sur {len(results_h1)} reordonnancements"
     if n_miss:
         title += f"  ({n_miss} non-detection)"
     ax.set_title(title)
@@ -247,37 +384,73 @@ def main() -> None:
                         help="seed de depart (defaut 0)")
     parser.add_argument("--skip-detection", action="store_true",
                         help="ne lancer que le controle negatif")
+    parser.add_argument("--score-source", choices=("formality", "features", "clinical"),
+                        default="formality")
+    parser.add_argument("--ref", default="a")
+    parser.add_argument("--h0", default="a_bis")
+    parser.add_argument("--h1", default="b")
+    parser.add_argument("--scores-dir", type=Path, default=None,
+                        help="Dossier des scores (clinical : {cfg}_clinical_adequacy.jsonl)")
+    parser.add_argument("--out", type=Path, default=None,
+                        help="JSON de sortie (defaut : fpr_summary.json en mode Test 1)")
+    parser.add_argument("--fig-dir", type=Path, default=None,
+                        help="Dossier des figures (defaut : outputs/figures, ou le dossier du JSON en clinical)")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="autoriser l'ecrasement des sorties existantes")
     args = parser.parse_args()
 
-    scores_a, scores_a_bis, scores_b = get_aligned_scores(MODEL_A, MODEL_A_BIS, MODEL_B)
-    n_samples = min(len(scores_a), len(scores_a_bis), len(scores_b))
+    out_json = args.out or default_out_path(args.score_source, args.ref, args.h0, args.h1)
+    refuse_official_results(out_json, args.score_source, args.ref, args.h0, args.h1)
+    fig_dir = args.fig_dir
+    if fig_dir is None and args.score_source == "clinical":
+        fig_dir = out_json.parent
+    figs = figure_paths(out_json, fig_dir)
+    require_overwrite([out_json, *figs.values()], args.overwrite)
+
+    scores_ref, scores_h0, scores_h1 = load_aligned_pairs(
+        args.score_source, args.ref, args.h0, args.h1, scores_dir=args.scores_dir
+    )
+    n_samples = min(len(scores_ref), len(scores_h0), len(scores_h1))
     n_batches = n_samples // AUDIT_BATCH_SIZE
 
     print(f"\nconfig : {n_samples} echantillons, batch={AUDIT_BATCH_SIZE} "
           f"({n_batches} batches), eps={AUDIT_EPS}, alpha={ALPHA}, "
           f"seuil logW={LOG_THRESHOLD:.3f}")
+    print(f"source : {args.score_source}  {args.ref} vs {args.h0} / {args.h1}")
     print(f"runs   : {args.runs} reordonnancements, seeds "
           f"{args.seed0}..{args.seed0 + args.runs - 1}\n")
 
-    print("=== CONTROLE NEGATIF (a vs a_bis) ===")
-    res_h0 = run_permutations(scores_a, scores_a_bis, args.runs, "H0", args.seed0)
-    summary_h0 = summarize(res_h0, "controle negatif (a vs a_bis)", n_samples)
+    print(f"=== CONTROLE NEGATIF ({args.ref} vs {args.h0}) ===")
+    res_h0 = run_permutations(scores_ref, scores_h0, args.runs, "H0", args.seed0)
+    summary_h0 = summarize(
+        res_h0, f"controle negatif ({args.ref} vs {args.h0})", n_samples
+    )
 
     res_h1 = None
     summary_h1 = None
     if not args.skip_detection:
-        print("\n=== DETECTION (a vs b) ===")
-        res_h1 = run_permutations(scores_a, scores_b, args.runs, "H1", args.seed0)
-        summary_h1 = summarize(res_h1, "detection (a vs b)", n_samples)
+        print(f"\n=== DETECTION ({args.ref} vs {args.h1}) ===")
+        res_h1 = run_permutations(scores_ref, scores_h1, args.runs, "H1", args.seed0)
+        summary_h1 = summarize(
+            res_h1, f"detection ({args.ref} vs {args.h1})", n_samples
+        )
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    plot_spaghetti(res_h0, res_h1, OUT_DIR / "fpr_trajectories.png")
-    plot_final_wealth_hist(res_h0, OUT_DIR / "fpr_wealth_hist.png")
+    for fig_path in figs.values():
+        fig_path.parent.mkdir(parents=True, exist_ok=True)
+    plot_spaghetti(res_h0, res_h1, figs["trajectories"])
+    plot_final_wealth_hist(res_h0, figs["wealth_hist"])
     if res_h1:
-        plot_detection_times(res_h1, OUT_DIR / "fpr_detection_times.png")
+        plot_detection_times(res_h1, figs["detection_times"])
 
+    cfg_ref = NAMED_CONFIGS[args.ref]
+    cfg_h0 = NAMED_CONFIGS[args.h0]
+    cfg_h1 = NAMED_CONFIGS[args.h1]
     payload = {
         "config": {
+            "score_source": args.score_source,
+            "ref": args.ref,
+            "h0": args.h0,
+            "h1": args.h1,
             "n_samples": n_samples,
             "batch_size": AUDIT_BATCH_SIZE,
             "n_batches": n_batches,
@@ -286,27 +459,35 @@ def main() -> None:
             "log_threshold": LOG_THRESHOLD,
             "n_runs": args.runs,
             "seed0": args.seed0,
-            "model_a": MODEL_A.model_id,
-            "model_a_system_prompt": MODEL_A.system_prompt,
-            "model_a_bis": MODEL_A_BIS.model_id,
-            "model_a_bis_system_prompt": MODEL_A_BIS.system_prompt,
-            "model_b": MODEL_B.model_id,
-            "model_b_system_prompt": MODEL_B.system_prompt,
+            "scores_dir": str(args.scores_dir) if args.scores_dir else None,
+            "score_files": score_file_records(
+                args.score_source,
+                (args.ref, args.h0, args.h1),
+                args.scores_dir,
+            ),
+            "model_a": cfg_ref.model_id,
+            "model_a_system_prompt": cfg_ref.system_prompt,
+            "model_a_bis": cfg_h0.model_id,
+            "model_a_bis_system_prompt": cfg_h0.system_prompt,
+            "model_b": cfg_h1.model_id,
+            "model_b_system_prompt": cfg_h1.system_prompt,
         },
         "h0": {k: v for k, v in summary_h0.items()},
         "h1": ({k: v for k, v in summary_h1.items()} if summary_h1 else None),
     }
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    out_json = RESULTS_DIR / "fpr_summary.json"
+    if is_test1(args.score_source, args.ref, args.h0, args.h1):
+        RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(payload, indent=2, ensure_ascii=False))
     print(f"saved {out_json}")
 
     k, n = summary_h0["n_triggered"], summary_h0["n_runs"]
     lo, hi = summary_h0["wilson_95"]
-    print(f"\nA REPORTER DANS LE TEST 1 :")
-    print(f"  FPR mesure = {k}/{n} = {100 * k / n:.1f}%, "
-          f"IC 95% Wilson [{100 * lo:.1f}%, {100 * hi:.1f}%]")
-    print(f"  (garantie theorique : <= {100 * ALPHA:.0f}%)")
+    if is_test1(args.score_source, args.ref, args.h0, args.h1):
+        print(f"\nA REPORTER DANS LE TEST 1 :")
+        print(f"  FPR mesure = {k}/{n} = {100 * k / n:.1f}%, "
+              f"IC 95% Wilson [{100 * lo:.1f}%, {100 * hi:.1f}%]")
+        print(f"  (garantie theorique : <= {100 * ALPHA:.0f}%)")
 
 
 if __name__ == "__main__":
