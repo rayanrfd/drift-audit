@@ -29,14 +29,20 @@ DEFAULT_CONFIGS = ("a_hb", "a_bis_hb", "b_hb")
 REASON_MISSING = "missing_score"
 REASON_NULL = "null_score"
 
-SYNTHETIC_N = 200
+SYNTHETIC_N = 1000
 SYNTHETIC_SEED = 0
 SYNTHETIC_NOISE_STD = 0.02
 SYNTHETIC_H1_SHIFT = 0.1
 SYNTHETIC_MISSING_FROM = "b_hb"
-SYNTHETIC_MISSING_IDS = (197, 198, 199)
 SYNTHETIC_NULL_ON = "a_bis_hb"
 SYNTHETIC_NULL_IDS = (10, 20)
+
+
+def synthetic_missing_ids(n: int = SYNTHETIC_N) -> tuple[int, ...]:
+    return tuple(range(n - 3, n))
+
+
+SYNTHETIC_MISSING_IDS = synthetic_missing_ids()
 
 
 @dataclass(frozen=True)
@@ -213,13 +219,15 @@ def write_synthetic_clinical(
     noise_std: float = SYNTHETIC_NOISE_STD,
     h1_shift: float = SYNTHETIC_H1_SHIFT,
     missing_from: str = SYNTHETIC_MISSING_FROM,
-    missing_ids: tuple[int, ...] = SYNTHETIC_MISSING_IDS,
+    missing_ids: tuple[int, ...] | None = None,
     null_on: str = SYNTHETIC_NULL_ON,
     null_ids: tuple[int, ...] = SYNTHETIC_NULL_IDS,
 ) -> dict[str, Any]:
     """Écrit trois JSONL synthétiques au format `{id, clinical_adequacy}`."""
     scores_dir = Path(scores_dir)
     scores_dir.mkdir(parents=True, exist_ok=True)
+    if missing_ids is None:
+        missing_ids = synthetic_missing_ids(n)
     rng = random.Random(seed)
     a_scores = [rng.random() for _ in range(n)]
     missing = set(missing_ids)

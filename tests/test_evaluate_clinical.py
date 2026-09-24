@@ -89,7 +89,7 @@ def test_null_score_drops_id_from_all_configs(tmp_path: Path) -> None:
     assert "null_score: 1" in report
 
 
-def test_synthetic_fixtures_keep_195_sorted_ids() -> None:
+def test_synthetic_fixtures_keep_aligned_ids() -> None:
     result = get_aligned_clinical_from_dir(
         FIXTURES, ("a_hb", "a_bis_hb", "b_hb")
     )
@@ -103,8 +103,11 @@ def test_synthetic_fixtures_keep_195_sorted_ids() -> None:
     assert result.ids == sorted(result.ids)
     assert len(result.scores) == 3
     assert all(len(column) == len(expected_ids) for column in result.scores)
+    expected_kept = (
+        SYNTHETIC_N - len(SYNTHETIC_MISSING_IDS) - len(SYNTHETIC_NULL_IDS)
+    )
     assert result.exclusions["n_union"] == SYNTHETIC_N
-    assert result.exclusions["n_kept"] == 195
+    assert result.exclusions["n_kept"] == expected_kept
     assert result.exclusions["by_reason"]["missing_score"] == 3
     assert result.exclusions["by_reason"]["null_score"] == 2
     assert result.exclusions["by_config"]["b_hb"]["ids"]["missing_score"] == list(
@@ -124,14 +127,20 @@ def test_get_aligned_clinical_uses_config_names(tmp_path: Path) -> None:
         scores_dir=tmp_path,
     )
     assert result.config_names == ("a_hb", "a_bis_hb", "b_hb")
-    assert result.exclusions["n_kept"] == 195
+    expected_kept = (
+        SYNTHETIC_N - len(SYNTHETIC_MISSING_IDS) - len(SYNTHETIC_NULL_IDS)
+    )
+    assert result.exclusions["n_kept"] == expected_kept
 
 
 def test_cli_prints_exclusion_counts(capsys: pytest.CaptureFixture[str]) -> None:
     main(["--scores-dir", str(FIXTURES), "--configs", "a_hb", "a_bis_hb", "b_hb"])
     out = capsys.readouterr().out
-    assert "aligned on 195 valid prompts" in out
-    assert "excluded 5 / 200" in out
+    expected_kept = (
+        SYNTHETIC_N - len(SYNTHETIC_MISSING_IDS) - len(SYNTHETIC_NULL_IDS)
+    )
+    assert f"aligned on {expected_kept} valid prompts" in out
+    assert f"excluded 5 / {SYNTHETIC_N}" in out
     assert "missing_score: 3" in out
     assert "null_score: 2" in out
 

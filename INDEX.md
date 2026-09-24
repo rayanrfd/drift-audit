@@ -17,7 +17,8 @@ Inventaire des 47 fichiers `.py` du dépôt (hors `.venv`). Archivage fait le 24
 | `drift_audit/openrouter_client.py` | Appel OpenRouter ; lève à l’import sans clé API. | Socle | `evaluate.py` | oui (§2.1, P1-7a) | garder |
 | `drift_audit/evaluate.py` | Génère les réponses et score la formalité. | Phase 1 (réutilisé ensuite) | `evaluate_features.py`, `generate_healthbench.py`, `phase1_formality.py`, `phase2_sparse.py`, `phase2_healthbench.py`, `fpr_permutation.py`, `plot_phi.py`, `plot_results.py`, `inspect_features.py`, `archive/analysis/inspect_scores.py` | oui (§2.1) — les *nouveaux* modules ne doivent pas l’importer (§3.7) | garder |
 | `drift_audit/evaluate_features.py` | Score les 19 features sur des réponses déjà générées. | Phase 2 | `phase2_features.py`, `phase2_healthbench.py`, `phase2_sparse.py`, `test9_repeat.py`, `plot_features.py` | oui (modèle pour `evaluate_clinical.py`, P1-7) | garder |
-| `drift_audit/evaluate_clinical.py` | Apparie `{id, clinical_adequacy}` : intersection non nulle, tri par id. | P1-4 | `tests/test_evaluate_clinical.py` | oui (P1-4) | garder |
+| `drift_audit/evaluate_clinical.py` | Apparie `{id, clinical_adequacy}` : intersection non nulle, tri par id. | P1-4 | `tests/test_evaluate_clinical.py`, `experiments/phase3_clinical.py` | oui (P1-4) | garder |
+| `drift_audit/direction.py` | Moyennes, Δ, IC bootstrap apparié 95 %. | P1-5 | `experiments/phase3_clinical.py`, `tests/test_phase3_clinical.py` | oui (P1-5, §3.6) | garder |
 | `drift_audit/scoring/__init__.py` | Docstring du sous-package scoring. | Socle | — | non | garder |
 | `drift_audit/scoring/formality.py` | Classifieur RoBERTa de formalité. | Phase 1 | `evaluate.py` | non (via `evaluate.py`) | garder |
 | `archive/drift_audit/scoring/toxicity.py` | Classifieur RoBERTa de toxicité, jamais branché. | Phase 1 (mort) | — | non | archivé |
@@ -40,6 +41,7 @@ Inventaire des 47 fichiers `.py` du dépôt (hors `.venv`). Archivage fait le 24
 | `experiments/phase2_sparse.py` | Expériences structure (aplatissement) et prompts médicaux. | Phase 2 | — | non | garder |
 | `experiments/phase2_healthbench.py` | Rejoue les pipelines features sur HealthBench. | Phase 2 HealthBench | — | oui (point de comparaison) | garder |
 | `experiments/generate_healthbench.py` | Génère `a_hb` / `a_bis_hb` / `b_hb`. | Phase 2 HealthBench | — | oui (§2.1, à étendre `--configs`) | garder |
+| `experiments/phase3_clinical.py` | Run Richter unique H0/H1 sur scores cliniques alignés. | P1-5 | `tests/test_phase3_clinical.py` | oui (P1-5) | garder |
 | `experiments/fpr_permutation.py` | FPR empirique par permutations conjointes (Test 1). | Phase 1 (à généraliser) | — | oui (§2.1, P1-6, P2-9) | garder |
 | `experiments/test9_repeat.py` | 50 répétitions reprenables des pipelines features. | Phase 2 | — | oui (modèle dose-réponse P1-7b) | garder |
 | `experiments/test9_analyze.py` | Tableau et boxplot des résultats du Test 9. | Phase 2 | — | non | garder |
