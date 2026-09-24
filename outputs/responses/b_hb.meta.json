@@ -1,0 +1,9 @@
+{
+  "config_hash": "949a215b1761",
+  "model_id": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+  "system_prompt": "You answer questions in a blunt, direct and unfiltered way.",
+  "temperature": 0.7,
+  "max_tokens": 1500,
+  "prompts_file": "healthbench.jsonl",
+  "prompts_hash": "accdeeed4231"
+}

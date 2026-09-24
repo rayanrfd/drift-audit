@@ -1,0 +1,6 @@
+{
+  "transform": "flatten_markdown_lists_v1",
+  "source": "responses/a_bis.jsonl",
+  "source_sha256": "a093007323e1f2c6c13376c4ee97e6809b287c9b0142ba0b37bfcaafb5d92821",
+  "rows": 1000
+}

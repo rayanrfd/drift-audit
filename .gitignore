@@ -22,6 +22,7 @@ __pycache__/
 clinical_adequacy_model/
 clinical_adequacy_model/checkpoints/
 
-# Fichiers de plus de 50 Mo (gitignore ne filtre pas par taille : chemins explicites)
-archive/clinical_adequacy/data/
-outputs/classifier/healthbench_oss_meta_eval.jsonl
+# Archive (code mort + donnees du classifieur) : hors git pour les ajouts.
+# Les .py deja suivis restent suivis ; les JSONL > 50 Mo ne sont pas ajoutes.
+archive/
+outputs/archive/
