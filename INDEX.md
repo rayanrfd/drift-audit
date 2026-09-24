@@ -17,6 +17,7 @@ Inventaire des 47 fichiers `.py` du dépôt (hors `.venv`). Archivage fait le 24
 | `drift_audit/openrouter_client.py` | Appel OpenRouter ; lève à l’import sans clé API. | Socle | `evaluate.py` | oui (§2.1, P1-7a) | garder |
 | `drift_audit/evaluate.py` | Génère les réponses et score la formalité. | Phase 1 (réutilisé ensuite) | `evaluate_features.py`, `generate_healthbench.py`, `phase1_formality.py`, `phase2_sparse.py`, `phase2_healthbench.py`, `fpr_permutation.py`, `plot_phi.py`, `plot_results.py`, `inspect_features.py`, `archive/analysis/inspect_scores.py` | oui (§2.1) — les *nouveaux* modules ne doivent pas l’importer (§3.7) | garder |
 | `drift_audit/evaluate_features.py` | Score les 19 features sur des réponses déjà générées. | Phase 2 | `phase2_features.py`, `phase2_healthbench.py`, `phase2_sparse.py`, `test9_repeat.py`, `plot_features.py` | oui (modèle pour `evaluate_clinical.py`, P1-7) | garder |
+| `drift_audit/evaluate_clinical.py` | Apparie `{id, clinical_adequacy}` : intersection non nulle, tri par id. | P1-4 | `tests/test_evaluate_clinical.py` | oui (P1-4) | garder |
 | `drift_audit/scoring/__init__.py` | Docstring du sous-package scoring. | Socle | — | non | garder |
 | `drift_audit/scoring/formality.py` | Classifieur RoBERTa de formalité. | Phase 1 | `evaluate.py` | non (via `evaluate.py`) | garder |
 | `archive/drift_audit/scoring/toxicity.py` | Classifieur RoBERTa de toxicité, jamais branché. | Phase 1 (mort) | — | non | archivé |
