@@ -1,0 +1,27 @@
+# Secrets
+.env
+
+# Environnements
+.venv/
+scispacy_env/.venv/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.egg-info/
+
+# macOS
+.DS_Store
+
+# Sauvegarde du code faite avant la reorganisation, supprimable.
+.reorg_backup.tar.gz
+
+# Poids de modeles (ancien classifieur Longformer)
+clinical_adequacy_model/
+clinical_adequacy_model/checkpoints/
+
+# Fichiers de plus de 50 Mo (gitignore ne filtre pas par taille : chemins explicites)
+archive/clinical_adequacy/data/
+outputs/classifier/healthbench_oss_meta_eval.jsonl

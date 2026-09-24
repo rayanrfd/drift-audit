@@ -1,0 +1,33 @@
+[project]
+name = "richter-scispacy"
+version = "0.1.0"
+description = "Isolated NLP feature-extraction environment for features.py (scispacy + numpy 1.x). Do not mix with the main richter venv."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "scispacy>=0.6.2",
+    # The newest published model release is v0.5.4, whose meta.json pins
+    # spacy>=3.7.4,<3.8.0, so spacy must stay below 3.8 here.
+    "spacy>=3.7.4,<3.8",
+    # spacy 3.7's CLI imports click directly, which typer-slim does not provide.
+    "click>=8.0,<8.2",
+    "en-core-sci-sm @ https://s3-us-west-2.amazonaws.com/ai2-s2-scispacy/releases/v0.5.4/en_core_sci_sm-0.5.4.tar.gz",
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.7.1/en_core_web_sm-3.7.1-py3-none-any.whl",
+    # negspacy 1.1.0 requires spacy>=3.8, which the v0.5.4 sci model forbids.
+    # 1.0.4 has no spacy pin and works on 3.7.
+    "negspacy==1.0.4",
+    "textstat>=0.7.13",
+    "torch>=2.14.0",
+    "transformers>=5.17.0",
+    "python-dotenv>=1.2.3",
+    "openai>=3.11.0",
+    "matplotlib>=3.11.1",
+]
+
+# Le package `richter` n'est volontairement PAS installe ici : ses pins
+# (spacy>=3.8.16, numpy>=2.5.3, scipy>=1.18.1) sont precisement ceux que cet
+# environnement doit eviter. `drift_audit` est rendu importable autrement,
+# via PYTHONPATH pose par drift_audit.scoring.feature_env.
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
