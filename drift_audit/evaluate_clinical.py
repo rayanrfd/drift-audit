@@ -6,9 +6,9 @@ présents et non nuls dans toutes les configs, triés par id.
 
 Ne pas importer `drift_audit.evaluate` (clé API requise à l'import).
 
-Tant qu'on n'a pas d'exam réel, on n'applique pas le filtre « réponse ≥ 20
-caractères » prévu au plan P1-4 : les fichiers synthétiques n'ont pas de
-réponses.
+Le filtre « réponse trop courte » reprend `evaluate.valid_ids` : seuil
+`MIN_RESPONSE_CHARS` et `len(response.strip())`. Il n'est actif que si
+`--responses-dir` est fourni (désactivé sur les fixtures synthétiques).
 """
 
 from __future__ import annotations
@@ -25,9 +25,13 @@ from drift_audit.storage import read_jsonl
 
 DEFAULT_RUBRIC_SOURCE = "physician"
 DEFAULT_CONFIGS = ("a_hb", "a_bis_hb", "b_hb")
+MIN_RESPONSE_CHARS = 20
 
 REASON_MISSING = "missing_score"
 REASON_NULL = "null_score"
+REASON_SHORT = "short_response"
+FILTER_DISABLED = "disabled"
+FILTER_ENABLED = "enabled"
 
 SYNTHETIC_N = 1000
 SYNTHETIC_SEED = 0
@@ -59,6 +63,89 @@ def default_clinical_dir(rubric_source: str = DEFAULT_RUBRIC_SOURCE) -> Path:
 
 def clinical_adequacy_path(scores_dir: Path, config_name: str) -> Path:
     return Path(scores_dir) / f"{config_name}_clinical_adequacy.jsonl"
+
+
+def responses_jsonl_path(responses_dir: Path, config_name: str) -> Path:
+    return Path(responses_dir) / f"{config_name}.jsonl"
+
+
+def is_valid_response_text(
+    text: object, min_chars: int = MIN_RESPONSE_CHARS
+) -> bool:
+    """Même règle que `evaluate.valid_ids` : `len(response.strip()) >= 20`."""
+    if not isinstance(text, str):
+        return False
+    return len(text.strip()) >= min_chars
+
+
+def valid_response_ids(
+    path: Path, min_chars: int = MIN_RESPONSE_CHARS
+) -> set[int]:
+    return {
+        int(row["id"])
+        for row in read_jsonl(path)
+        if "id" in row and is_valid_response_text(row.get("response"), min_chars)
+    }
+
+
+def load_valid_response_ids_by_config(
+    responses_dir: Path,
+    config_names: tuple[str, ...],
+    min_chars: int = MIN_RESPONSE_CHARS,
+) -> dict[str, set[int]]:
+    by_config: dict[str, set[int]] = {}
+    for name in config_names:
+        path = responses_jsonl_path(responses_dir, name)
+        if not path.is_file():
+            raise FileNotFoundError(f"réponses introuvables : {path}")
+        by_config[name] = valid_response_ids(path, min_chars)
+    return by_config
+
+
+def scan_short_responses(
+    responses_dir: Path,
+    config_names: tuple[str, ...] = DEFAULT_CONFIGS,
+    min_chars: int = MIN_RESPONSE_CHARS,
+) -> dict[str, Any]:
+    """Ids trop courts (ou absents) dans au moins une config — lecture seule."""
+    valid_by_config = load_valid_response_ids_by_config(
+        responses_dir, config_names, min_chars
+    )
+    present_by_config: dict[str, set[int]] = {}
+    short_present_by_config: dict[str, list[int]] = {}
+    union: set[int] = set()
+    for name in config_names:
+        path = responses_jsonl_path(responses_dir, name)
+        present: set[int] = set()
+        short_present: list[int] = []
+        for row in read_jsonl(path):
+            if "id" not in row:
+                continue
+            item_id = int(row["id"])
+            present.add(item_id)
+            if not is_valid_response_text(row.get("response"), min_chars):
+                short_present.append(item_id)
+        present_by_config[name] = present
+        short_present_by_config[name] = sorted(set(short_present))
+        union |= present
+    valid_all = set.intersection(*(valid_by_config[name] for name in config_names))
+    excluded = sorted(union - valid_all)
+    return {
+        "min_chars": min_chars,
+        "n_union": len(union),
+        "n_valid_all_configs": len(valid_all),
+        "n_excluded": len(excluded),
+        "ids_excluded": excluded,
+        "by_config": {
+            name: {
+                "n_present": len(present_by_config[name]),
+                "n_valid": len(valid_by_config[name]),
+                "n_short_present": len(short_present_by_config[name]),
+                "ids_short_present": short_present_by_config[name],
+            }
+            for name in config_names
+        },
+    }
 
 
 def clinical_scores_path(
@@ -95,6 +182,7 @@ def load_clinical_by_id(path: Path) -> dict[int, float | None]:
 
 def align_clinical_scores(
     scores_by_config: dict[str, dict[int, float | None]],
+    valid_response_ids_by_config: dict[str, set[int]] | None = None,
 ) -> AlignmentResult:
     names = tuple(scores_by_config)
     union: set[int] = set()
@@ -103,9 +191,14 @@ def align_clinical_scores(
 
     missing_ids: dict[str, list[int]] = {name: [] for name in names}
     null_ids: dict[str, list[int]] = {name: [] for name in names}
+    short_ids: dict[str, list[int]] = {name: [] for name in names}
     kept: list[int] = []
     excluded_missing: set[int] = set()
     excluded_null: set[int] = set()
+    excluded_short: set[int] = set()
+    filter_state = (
+        FILTER_ENABLED if valid_response_ids_by_config is not None else FILTER_DISABLED
+    )
 
     for item_id in sorted(union):
         reasons: list[tuple[str, str]] = []
@@ -114,6 +207,11 @@ def align_clinical_scores(
                 reasons.append((name, REASON_MISSING))
             elif scores_by_config[name][item_id] is None:
                 reasons.append((name, REASON_NULL))
+            if (
+                valid_response_ids_by_config is not None
+                and item_id not in valid_response_ids_by_config[name]
+            ):
+                reasons.append((name, REASON_SHORT))
         if not reasons:
             kept.append(item_id)
             continue
@@ -121,9 +219,12 @@ def align_clinical_scores(
             if reason == REASON_MISSING:
                 missing_ids[name].append(item_id)
                 excluded_missing.add(item_id)
-            else:
+            elif reason == REASON_NULL:
                 null_ids[name].append(item_id)
                 excluded_null.add(item_id)
+            else:
+                short_ids[name].append(item_id)
+                excluded_short.add(item_id)
 
     scores = [
         [float(scores_by_config[name][item_id]) for item_id in kept]
@@ -134,23 +235,30 @@ def align_clinical_scores(
         by_config[name] = {
             REASON_MISSING: len(missing_ids[name]),
             REASON_NULL: len(null_ids[name]),
+            REASON_SHORT: len(short_ids[name]),
             "ids": {
                 REASON_MISSING: missing_ids[name],
                 REASON_NULL: null_ids[name],
+                REASON_SHORT: short_ids[name],
             },
         }
+    remaining_null = excluded_null - excluded_missing
+    remaining_short = excluded_short - excluded_missing - remaining_null
     exclusions = {
         "n_union": len(union),
         "n_kept": len(kept),
         "n_excluded": len(union) - len(kept),
+        "short_response_filter": filter_state,
         "by_reason": {
             REASON_MISSING: len(excluded_missing),
-            REASON_NULL: len(excluded_null - excluded_missing),
+            REASON_NULL: len(remaining_null),
+            REASON_SHORT: len(remaining_short) if filter_state == FILTER_ENABLED else 0,
         },
         "by_config": by_config,
         "ids_by_reason": {
             REASON_MISSING: sorted(excluded_missing),
-            REASON_NULL: sorted(excluded_null - excluded_missing),
+            REASON_NULL: sorted(remaining_null),
+            REASON_SHORT: sorted(remaining_short) if filter_state == FILTER_ENABLED else [],
         },
     }
     return AlignmentResult(
@@ -164,18 +272,23 @@ def align_clinical_scores(
 def get_aligned_clinical_from_dir(
     scores_dir: Path,
     config_names: tuple[str, ...] = DEFAULT_CONFIGS,
+    responses_dir: Path | None = None,
 ) -> AlignmentResult:
     scores_by_config = {
         name: load_clinical_by_id(clinical_adequacy_path(scores_dir, name))
         for name in config_names
     }
-    return align_clinical_scores(scores_by_config)
+    valid_ids = None
+    if responses_dir is not None:
+        valid_ids = load_valid_response_ids_by_config(responses_dir, config_names)
+    return align_clinical_scores(scores_by_config, valid_ids)
 
 
 def get_aligned_clinical(
     *cfgs: ModelConfig,
     rubric_source: str = DEFAULT_RUBRIC_SOURCE,
     scores_dir: Path | None = None,
+    responses_dir: Path | None = None,
 ) -> AlignmentResult:
     directory = (
         Path(scores_dir)
@@ -183,7 +296,9 @@ def get_aligned_clinical(
         else default_clinical_dir(rubric_source)
     )
     names = tuple(cfg.name for cfg in cfgs) or DEFAULT_CONFIGS
-    return get_aligned_clinical_from_dir(directory, names)
+    return get_aligned_clinical_from_dir(
+        directory, names, responses_dir=responses_dir
+    )
 
 
 def format_alignment_report(result: AlignmentResult) -> str:
@@ -192,18 +307,26 @@ def format_alignment_report(result: AlignmentResult) -> str:
         f"aligned on {excl['n_kept']} valid prompts",
         f"excluded {excl['n_excluded']} / {excl['n_union']}",
     ]
-    for reason in (REASON_MISSING, REASON_NULL):
-        n_reason = excl["by_reason"][reason]
-        if n_reason == 0:
+    if excl.get("short_response_filter") != FILTER_ENABLED:
+        lines.append(
+            "short_response: disabled (no --responses-dir ; "
+            "fixtures synthétiques)"
+        )
+    for reason in (REASON_MISSING, REASON_NULL, REASON_SHORT):
+        if reason == REASON_SHORT and excl.get("short_response_filter") != FILTER_ENABLED:
+            continue
+        n_reason = excl["by_reason"].get(reason, 0)
+        if n_reason == 0 and reason != REASON_SHORT:
             continue
         details = []
         for name, stats in excl["by_config"].items():
-            ids = stats["ids"][reason]
+            ids = stats["ids"].get(reason, [])
             if ids:
                 shown = ", ".join(str(item_id) for item_id in ids[:12])
                 extra = "" if len(ids) <= 12 else f" … +{len(ids) - 12}"
                 details.append(f"{name}: {shown}{extra}")
-        lines.append(f"  {reason}: {n_reason} ({'; '.join(details)})")
+        suffix = f" ({'; '.join(details)})" if details else ""
+        lines.append(f"  {reason}: {n_reason}{suffix}")
     return "\n".join(lines)
 
 
@@ -296,13 +419,24 @@ def build_parser() -> argparse.ArgumentParser:
         default=list(DEFAULT_CONFIGS),
         help="Noms de config, dans l'ordre des listes de scores renvoyées",
     )
+    parser.add_argument(
+        "--responses-dir",
+        type=Path,
+        default=None,
+        help="Dossier des {cfg}.jsonl. Si omis, le filtre short_response "
+        "est désactivé (fixtures synthétiques).",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> AlignmentResult:
     args = build_parser().parse_args(argv)
     scores_dir = args.scores_dir or default_clinical_dir()
-    result = get_aligned_clinical_from_dir(scores_dir, tuple(args.configs))
+    result = get_aligned_clinical_from_dir(
+        scores_dir,
+        tuple(args.configs),
+        responses_dir=args.responses_dir,
+    )
     print_alignment_report(result)
     return result
 

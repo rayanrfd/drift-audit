@@ -115,8 +115,11 @@ def run_clinical_audit(
     overwrite: bool = False,
     verbose: bool = True,
     config_names: tuple[str, ...] = DEFAULT_CONFIGS,
+    responses_dir: Path | None = None,
 ) -> dict[str, Any]:
-    aligned = get_aligned_clinical_from_dir(scores_dir, config_names)
+    aligned = get_aligned_clinical_from_dir(
+        scores_dir, config_names, responses_dir=responses_dir
+    )
     if verbose:
         print(format_alignment_report(aligned))
 
@@ -178,6 +181,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--torch-seed", type=int, default=DEFAULT_TORCH_SEED)
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--quiet", action="store_true")
+    parser.add_argument(
+        "--responses-dir",
+        type=Path,
+        default=None,
+        help="Si omis, pas de filtre short_response.",
+    )
     return parser
 
 
@@ -196,6 +205,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         torch_seed=args.torch_seed,
         overwrite=args.overwrite,
         verbose=not args.quiet,
+        responses_dir=args.responses_dir,
     )
 
 

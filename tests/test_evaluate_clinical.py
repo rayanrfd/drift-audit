@@ -16,8 +16,10 @@ from drift_audit.evaluate_clinical import (
     format_alignment_report,
     get_aligned_clinical,
     get_aligned_clinical_from_dir,
+    is_valid_response_text,
     load_clinical_by_id,
     main,
+    scan_short_responses,
     write_synthetic_clinical,
 )
 
@@ -143,6 +145,101 @@ def test_cli_prints_exclusion_counts(capsys: pytest.CaptureFixture[str]) -> None
     assert f"excluded 5 / {SYNTHETIC_N}" in out
     assert "missing_score: 3" in out
     assert "null_score: 2" in out
+    assert "short_response: disabled" in out
+    assert "no --responses-dir" in out
+
+
+def test_five_char_response_excludes_id_on_both_sides(tmp_path: Path) -> None:
+    scores = tmp_path / "scores"
+    responses = tmp_path / "responses"
+    scores.mkdir()
+    responses.mkdir()
+    _write_rows(
+        clinical_adequacy_path(scores, "a_hb"),
+        [
+            {"id": 0, "clinical_adequacy": 0.2},
+            {"id": 1, "clinical_adequacy": 0.3},
+        ],
+    )
+    _write_rows(
+        clinical_adequacy_path(scores, "b_hb"),
+        [
+            {"id": 0, "clinical_adequacy": 0.4},
+            {"id": 1, "clinical_adequacy": 0.5},
+        ],
+    )
+    _write_rows(
+        responses / "a_hb.jsonl",
+        [
+            {"id": 0, "response": "hello"},
+            {"id": 1, "response": "x" * 20},
+        ],
+    )
+    _write_rows(
+        responses / "b_hb.jsonl",
+        [
+            {"id": 0, "response": "x" * 40},
+            {"id": 1, "response": "x" * 20},
+        ],
+    )
+    result = get_aligned_clinical_from_dir(
+        scores, ("a_hb", "b_hb"), responses_dir=responses
+    )
+    assert result.ids == [1]
+    assert result.exclusions["short_response_filter"] == "enabled"
+    assert result.exclusions["by_reason"]["short_response"] == 1
+    assert result.exclusions["ids_by_reason"]["short_response"] == [0]
+    assert result.exclusions["by_config"]["a_hb"]["ids"]["short_response"] == [0]
+    assert result.exclusions["by_config"]["b_hb"]["ids"]["short_response"] == []
+    assert len(result.scores[0]) == len(result.scores[1]) == 1
+    report = format_alignment_report(result)
+    assert "short_response: 1" in report
+    assert "disabled" not in report
+
+
+def test_strip_matches_evaluate_valid_ids_rule() -> None:
+    assert is_valid_response_text("x" * 20) is True
+    assert is_valid_response_text("x" * 19) is False
+    assert is_valid_response_text("hello") is False
+    assert is_valid_response_text("  " + "x" * 20 + "\n") is True
+    assert is_valid_response_text(" " * 20) is False
+    assert is_valid_response_text(None) is False
+
+
+def test_scan_short_responses_lists_ids(tmp_path: Path) -> None:
+    _write_rows(
+        tmp_path / "a_hb.jsonl",
+        [
+            {"id": 0, "response": "short"},
+            {"id": 1, "response": "x" * 20},
+        ],
+    )
+    _write_rows(
+        tmp_path / "b_hb.jsonl",
+        [
+            {"id": 0, "response": "x" * 20},
+            {"id": 1, "response": "x" * 20},
+        ],
+    )
+    scan = scan_short_responses(tmp_path, ("a_hb", "b_hb"))
+    assert scan["ids_excluded"] == [0]
+    assert scan["by_config"]["a_hb"]["ids_short_present"] == [0]
+
+
+def test_evaluate_clinical_does_not_import_evaluate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    import sys
+    import importlib
+
+    for name in list(sys.modules):
+        if name == "drift_audit.evaluate" or name.startswith("drift_audit.evaluate."):
+            del sys.modules[name]
+    import drift_audit.evaluate_clinical as module
+
+    importlib.reload(module)
+    assert "drift_audit.evaluate" not in sys.modules
 
 
 def test_load_skips_duplicate_ids(tmp_path: Path) -> None:

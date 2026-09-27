@@ -227,6 +227,7 @@ def load_aligned_pairs(
     h0: str,
     h1: str,
     scores_dir: Path | None = None,
+    responses_dir: Path | None = None,
 ):
     """Charge trois flux appariés. N'importe evaluate que pour la formalité."""
     for name in (ref, h0, h1):
@@ -253,7 +254,9 @@ def load_aligned_pairs(
         )
 
         directory = Path(scores_dir) if scores_dir is not None else default_clinical_dir()
-        aligned = get_aligned_clinical_from_dir(directory, (ref, h0, h1))
+        aligned = get_aligned_clinical_from_dir(
+            directory, (ref, h0, h1), responses_dir=responses_dir
+        )
         return aligned.scores
     raise SystemExit(
         f"--score-source doit être formality, features ou clinical, pas {score_source}"
@@ -397,6 +400,12 @@ def main() -> None:
                         help="Dossier des figures (defaut : outputs/figures, ou le dossier du JSON en clinical)")
     parser.add_argument("--overwrite", action="store_true",
                         help="autoriser l'ecrasement des sorties existantes")
+    parser.add_argument(
+        "--responses-dir",
+        type=Path,
+        default=None,
+        help="Filtre short_response (clinical seulement). Omis = désactivé.",
+    )
     args = parser.parse_args()
 
     out_json = args.out or default_out_path(args.score_source, args.ref, args.h0, args.h1)
@@ -408,7 +417,12 @@ def main() -> None:
     require_overwrite([out_json, *figs.values()], args.overwrite)
 
     scores_ref, scores_h0, scores_h1 = load_aligned_pairs(
-        args.score_source, args.ref, args.h0, args.h1, scores_dir=args.scores_dir
+        args.score_source,
+        args.ref,
+        args.h0,
+        args.h1,
+        scores_dir=args.scores_dir,
+        responses_dir=args.responses_dir,
     )
     n_samples = min(len(scores_ref), len(scores_h0), len(scores_h1))
     n_batches = n_samples // AUDIT_BATCH_SIZE
