@@ -3,6 +3,17 @@ from pathlib import Path
 import hashlib
 
 
+def require_overwrite(paths: list[Path], overwrite: bool) -> None:
+    """Refuse d'écraser des sorties existantes, sauf `--overwrite` explicite."""
+    existing = [Path(path) for path in paths if Path(path).exists()]
+    if existing and not overwrite:
+        listed = "\n".join(f"  {path}" for path in existing)
+        raise SystemExit(
+            f"Fichier(s) existant(s) :\n{listed}\n"
+            "Utiliser --overwrite pour remplacer, ou --out pour ecrire ailleurs."
+        )
+
+
 def read_jsonl(path: Path) -> list[dict]:
     if not Path(path).exists():
         return []

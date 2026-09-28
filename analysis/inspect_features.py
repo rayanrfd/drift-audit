@@ -20,6 +20,7 @@ Usage :
     python inspect_features.py
 """
 
+import argparse
 import json
 from pathlib import Path
 
@@ -32,7 +33,7 @@ import numpy as np
 from drift_audit.config import MODEL_A, MODEL_A_BIS, MODEL_B, RESULTS_DIR
 from drift_audit.evaluate import responses_path, valid_ids
 from drift_audit.scoring.features import FEATURE_NAMES, feature_matrix
-from drift_audit.storage import read_jsonl
+from drift_audit.storage import read_jsonl, require_overwrite
 
 
 def load_aligned_responses(*cfgs) -> tuple[list[int], dict[str, list[str]]]:
@@ -88,7 +89,11 @@ def auc(x: np.ndarray, y: np.ndarray) -> float:
     return float(max(a, 1 - a))
 
 
-def main() -> None:
+def main(overwrite: bool = False) -> None:
+    out = RESULTS_DIR / "feature_diagnostic.json"
+    npz = RESULTS_DIR / "feature_matrices.npz"
+    require_overwrite([out, npz], overwrite)
+
     _, resp = load_aligned_responses(MODEL_A, MODEL_A_BIS, MODEL_B)
 
     print("calcul des features...")
@@ -142,18 +147,22 @@ def main() -> None:
     print("features, pas a decider s'il y a derive — c'est le role du test")
     print("sequentiel, seul a controler le taux de faux positifs.")
 
-    out = RESULTS_DIR / "feature_diagnostic.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(
         {"rows": rows, "keep": keep, "weak": weak, "drop": drop},
         indent=2, ensure_ascii=False))
     print(f"\nsaved {out}")
 
-    npz = RESULTS_DIR / "feature_matrices.npz"
     npz.parent.mkdir(parents=True, exist_ok=True)
     np.savez(npz, a=A, a_bis=A_BIS, b=B, names=np.array(FEATURE_NAMES))
     print(f"saved {npz}  (matrices pretes pour phi)")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="autoriser l'ecrasement de feature_diagnostic.json / feature_matrices.npz",
+    )
+    args = parser.parse_args()
+    main(overwrite=args.overwrite)

@@ -7,12 +7,14 @@ il analyse ce qui est deja ecrit.
     python test9_analyze.py
 """
 
+import argparse
 import json
 
 import matplotlib.pyplot as plt
 import numpy as np
 
 from drift_audit.config import FIGURES_DIR, RESULTS_DIR
+from drift_audit.storage import require_overwrite
 
 IN_PATH = RESULTS_DIR / "test9_results.jsonl"
 OUT_FIG = FIGURES_DIR / "test9_boxplot.png"
@@ -21,7 +23,8 @@ PIPELINES = ["A", "B-bonferroni", "B-average", "B-product", "B-balanced",
              "C-bonferroni", "C-average", "C-product", "C-balanced"]
 
 
-def main() -> None:
+def main(overwrite: bool = False) -> None:
+    require_overwrite([OUT_FIG], overwrite)
     if not IN_PATH.exists():
         raise RuntimeError(f"{IN_PATH} n'existe pas -- lance test9_repeat.py d'abord")
 
@@ -71,4 +74,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="autoriser l'ecrasement de test9_boxplot.png",
+    )
+    args = parser.parse_args()
+    main(overwrite=args.overwrite)
