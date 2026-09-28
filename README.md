@@ -111,8 +111,13 @@ erreur explicite, c'est voulu.
 ## Tests
 
 ```bash
-uv run --project scispacy_env python -m pytest tests/ -v
+uv run python -m pytest tests/ -v
 ```
 
-Les tests passent par l'environnement scispaCy car `tests/test_features.py`
-importe `features`, indisponible dans l'environnement principal.
+`archive/tests/test_features.py` (batterie des 19 features, scoring plus
+utilise depuis le 28/09) reste hors de cette suite : il importe `features`,
+indisponible dans l'environnement principal, et se lance a part si besoin :
+
+```bash
+uv run --project scispacy_env python -m pytest archive/tests/test_features.py -v
+```

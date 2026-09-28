@@ -34,8 +34,8 @@ negspacy 1.0.4, numpy 1.26).
 
 Lancer les scripts de features depuis la racine du projet avec :
 
-    uv run --project scispacy_env python test_features.py
-    uv run --project scispacy_env python inspect_features.py
+    uv run --project scispacy_env python archive/tests/test_features.py
+    uv run --project scispacy_env python analysis/inspect_features.py
 
 Utiliser `--project` et non `--directory` : cela selectionne l'interpreteur
 isole tout en conservant le repertoire courant, sans quoi `import features`

@@ -22,9 +22,9 @@ Inventaire des 47 fichiers `.py` du dépôt (hors `.venv`). Archivage fait le 24
 | `drift_audit/scoring/__init__.py` | Docstring du sous-package scoring. | Socle | — | non | garder |
 | `drift_audit/scoring/formality.py` | Classifieur RoBERTa de formalité. | Phase 1 | `evaluate.py` | non (via `evaluate.py`) | garder |
 | `archive/drift_audit/scoring/toxicity.py` | Classifieur RoBERTa de toxicité, jamais branché. | Phase 1 (mort) | — | non | archivé |
-| `drift_audit/scoring/features.py` | Batterie de 19 features comportementales (scispaCy). | Phase 2 | `evaluate_features.py`, `feature_groups.py`, `phase2_features.py`, `test9_repeat.py`, `inspect_features.py`, `plot_features.py`, `tests/test_features.py` | non (via `evaluate_features`) | garder |
+| `drift_audit/scoring/features.py` | Batterie de 19 features comportementales (scispaCy). | Phase 2 | `evaluate_features.py`, `feature_groups.py`, `phase2_features.py`, `test9_repeat.py`, `inspect_features.py`, `plot_features.py`, `archive/tests/test_features.py` | non (via `evaluate_features`) | garder |
 | `drift_audit/scoring/feature_groups.py` | Partition des 19 features en 7 groupes. | Phase 2 | `evaluate_features.py` | oui (§2.1, P1-9) | garder |
-| `drift_audit/scoring/feature_env.py` | Relance le script dans `scispacy_env`. | Phase 2 | `evaluate_features.py`, `feature_groups.py`, `phase2_features.py`, `phase2_healthbench.py`, `inspect_features.py`, `plot_features.py`, `tests/test_features.py` | non | garder |
+| `drift_audit/scoring/feature_env.py` | Relance le script dans `scispacy_env`. | Phase 2 | `evaluate_features.py`, `feature_groups.py`, `phase2_features.py`, `phase2_healthbench.py`, `inspect_features.py`, `plot_features.py`, `archive/tests/test_features.py` | non | garder |
 | `drift_audit/audit/__init__.py` | Docstring du sous-package audit. | Socle | — | non | garder |
 | `drift_audit/audit/phi.py` | Réseaux de pari `Phi` et `PhiMulti`. | Socle | `train_phi.py`, `sequential.py`, `sequential_multi.py`, `phase1_formality.py`, `phase2_features.py`, `fpr_permutation.py`, `test9_repeat.py`, `plot_phi.py`, `plot_results.py`, `plot_features.py`, `archive/tests/test_audit.py` | oui (§2.1) | garder |
 | `drift_audit/audit/train_phi.py` | Entraîne φ après le pari. | Socle | `sequential.py`, `sequential_multi.py` | oui (§2.1) | garder |
@@ -52,7 +52,7 @@ Inventaire des 47 fichiers `.py` du dépôt (hors `.venv`). Archivage fait le 24
 | `analysis/plot_phi.py` | Figures de φ (synthétique + scores réels). | Phase 1 | — | non | garder |
 | `analysis/plot_features.py` | Figures des pipelines A/B/C et richesses par groupe. | Phase 2 | — | non | garder |
 | `analysis/plot_results.py` | Courbes de richesse du test formalité. | Phase 1 | — | non | garder |
-| `tests/test_features.py` | Suite exécutable de la batterie de features. | Phase 2 | — | oui (les nouveaux tests vont à côté) | garder |
+| `archive/tests/test_features.py` | Suite exécutable de la batterie de features. Scoring plus utilisé (28/09) ; le module `features.py` lui-même reste en place, non archivé (encore référencé par `fpr_permutation.py --score-source features`). | Phase 2 | — | non (retiré de la suite pytest principale) | archivé (28/09) |
 | `archive/tests/test_audit.py` | Expérience FPR phase 1, pas un test pytest (voir `TODO_naming.md`). | Phase 1 | — | cité (n’est pas un test) | archivé |
 | `archive/clinical_adequacy/inspect_meta_eval.py` | Inspection du JSONL meta-eval HealthBench. | Classifieur Longformer abandonné (21/09) | — | cité (déplacé vers `archive/`) | archivé |
 | `archive/clinical_adequacy/build_labels.py` | Soft-labels médecins + `load_excluded_ids` (à réécrire dans healthbench-judges). | Classifieur Longformer abandonné (21/09) | — | partiel (`load_excluded_ids` §3.4) | archivé |
@@ -65,7 +65,7 @@ Inventaire des 47 fichiers `.py` du dépôt (hors `.venv`). Archivage fait le 24
 
 | Décision | n | Fichiers |
 |---|---|---|
-| garder | 37 | package `drift_audit/` (sans `toxicity.py`), prompts utiles, experiments phase 1–2, analysis restante, `tests/test_features.py` |
-| archivé | 10 | `archive/drift_audit/scoring/toxicity.py` ; `archive/prompts/inspect_healthbench.py` ; `archive/analysis/inspect_scores.py` ; `archive/tests/test_audit.py` ; les 6 fichiers de `archive/clinical_adequacy/` |
+| garder | 36 | package `drift_audit/` (sans `toxicity.py`), prompts utiles, experiments phase 1–2, analysis restante |
+| archivé | 11 | `archive/drift_audit/scoring/toxicity.py` ; `archive/prompts/inspect_healthbench.py` ; `archive/analysis/inspect_scores.py` ; `archive/tests/test_audit.py` ; `archive/tests/test_features.py` (28/09) ; les 6 fichiers de `archive/clinical_adequacy/` |
 
 L’ancien dossier `clinical_adequacy/` n’existe plus à la racine. Il est dans `archive/clinical_adequacy/` (plan §12 risque 16, checklist §14). Aucun fichier vivant du dépôt ne l’importe.
