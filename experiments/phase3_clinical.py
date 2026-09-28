@@ -34,6 +34,7 @@ from drift_audit.evaluate_clinical import (
     DEFAULT_CONFIGS,
     format_alignment_report,
     get_aligned_clinical_from_dir,
+    require_min_pairs,
 )
 from drift_audit.paths import PROJECT_ROOT
 from drift_audit.storage import require_overwrite
@@ -116,12 +117,14 @@ def run_clinical_audit(
     verbose: bool = True,
     config_names: tuple[str, ...] = DEFAULT_CONFIGS,
     responses_dir: Path | None = None,
+    min_pairs: int = AUDIT_BATCH_SIZE,
 ) -> dict[str, Any]:
     aligned = get_aligned_clinical_from_dir(
         scores_dir, config_names, responses_dir=responses_dir
     )
     if verbose:
         print(format_alignment_report(aligned))
+    require_min_pairs(aligned, min_pairs)
 
     names = aligned.config_names
     if len(names) < 3:
@@ -139,9 +142,11 @@ def run_clinical_audit(
     payload = {
         "run_id": run_id,
         "mode": "paired",
-        "rubric_source": "synthetic",
+        "rubric_source": "synthetic" if aligned.jury_fingerprint is None else "physician",
+        "jury_fingerprint": aligned.jury_fingerprint,
         "scores_dir": str(scores_dir),
         "n_aligned": len(aligned.ids),
+        "min_pairs": min_pairs,
         "n_excluded_by_reason": aligned.exclusions["by_reason"],
         "alpha": ALPHA,
         "eps": AUDIT_EPS,
@@ -187,6 +192,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Si omis, pas de filtre short_response.",
     )
+    parser.add_argument(
+        "--min-pairs",
+        type=int,
+        default=AUDIT_BATCH_SIZE,
+        help="Nombre minimal de paires alignées (fixé avant de regarder les "
+        "résultats). Défaut : un lot.",
+    )
     return parser
 
 
@@ -206,6 +218,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         overwrite=args.overwrite,
         verbose=not args.quiet,
         responses_dir=args.responses_dir,
+        min_pairs=args.min_pairs,
     )
 
 

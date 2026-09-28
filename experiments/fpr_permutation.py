@@ -228,6 +228,7 @@ def load_aligned_pairs(
     h1: str,
     scores_dir: Path | None = None,
     responses_dir: Path | None = None,
+    min_pairs: int = AUDIT_BATCH_SIZE,
 ):
     """Charge trois flux appariés. N'importe evaluate que pour la formalité."""
     for name in (ref, h0, h1):
@@ -251,12 +252,15 @@ def load_aligned_pairs(
         from drift_audit.evaluate_clinical import (
             default_clinical_dir,
             get_aligned_clinical_from_dir,
+            require_min_pairs,
         )
 
         directory = Path(scores_dir) if scores_dir is not None else default_clinical_dir()
         aligned = get_aligned_clinical_from_dir(
             directory, (ref, h0, h1), responses_dir=responses_dir
         )
+        require_min_pairs(aligned, min_pairs)
+        print(f"jury_fingerprint : {aligned.jury_fingerprint or 'absente (fixtures)'}")
         return aligned.scores
     raise SystemExit(
         f"--score-source doit être formality, features ou clinical, pas {score_source}"
@@ -406,6 +410,12 @@ def main() -> None:
         default=None,
         help="Filtre short_response (clinical seulement). Omis = désactivé.",
     )
+    parser.add_argument(
+        "--min-pairs",
+        type=int,
+        default=AUDIT_BATCH_SIZE,
+        help="Nombre minimal de paires alignées (defaut : un lot).",
+    )
     args = parser.parse_args()
 
     out_json = args.out or default_out_path(args.score_source, args.ref, args.h0, args.h1)
@@ -423,9 +433,15 @@ def main() -> None:
         args.h1,
         scores_dir=args.scores_dir,
         responses_dir=args.responses_dir,
+        min_pairs=args.min_pairs,
     )
     n_samples = min(len(scores_ref), len(scores_h0), len(scores_h1))
     n_batches = n_samples // AUDIT_BATCH_SIZE
+    if n_batches < 1:
+        raise SystemExit(
+            f"{n_samples} echantillons : moins d'un lot de {AUDIT_BATCH_SIZE}, "
+            "le FPR n'aurait aucun sens."
+        )
 
     print(f"\nconfig : {n_samples} echantillons, batch={AUDIT_BATCH_SIZE} "
           f"({n_batches} batches), eps={AUDIT_EPS}, alpha={ALPHA}, "

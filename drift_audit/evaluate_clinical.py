@@ -8,7 +8,14 @@ Ne pas importer `drift_audit.evaluate` (clé API requise à l'import).
 
 Le filtre « réponse trop courte » reprend `evaluate.valid_ids` : seuil
 `MIN_RESPONSE_CHARS` et `len(response.strip())`. Il n'est actif que si
-`--responses-dir` est fourni (désactivé sur les fixtures synthétiques).
+`--responses-dir` est fourni. Le Pipeline 1 ne le passe plus par défaut : une
+réponse courte est notée par le jury comme les autres.
+
+Garde-fous pour Richter (même instrument des deux côtés) :
+- un fichier de scores manquant est une erreur, pas une config vide ;
+- toutes les lignes de toutes les configs doivent porter la même empreinte de
+  jury (`jury_fingerprint`, écrite par `run-exam`). Des fichiers sans empreinte
+  (fixtures synthétiques) sont acceptés seulement si aucun n'en a.
 """
 
 from __future__ import annotations
@@ -16,7 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +62,7 @@ class AlignmentResult:
     ids: list[int]
     scores: list[list[float]]
     exclusions: dict[str, Any]
+    jury_fingerprint: str | None = None
 
 
 def default_clinical_dir(rubric_source: str = DEFAULT_RUBRIC_SOURCE) -> Path:
@@ -180,6 +188,34 @@ def load_clinical_by_id(path: Path) -> dict[int, float | None]:
     return by_id
 
 
+def load_jury_fingerprints(path: Path) -> set[str | None]:
+    return {row.get("jury_fingerprint") for row in read_jsonl(path) if "id" in row}
+
+
+def check_same_jury(paths: dict[str, Path]) -> str | None:
+    """Une seule empreinte de jury pour toutes les lignes de toutes les configs."""
+    by_config = {name: load_jury_fingerprints(path) for name, path in paths.items()}
+    union: set[str | None] = set().union(*by_config.values()) if by_config else set()
+    if len(union) > 1:
+        shown = {
+            name: sorted(str(item) for item in found) for name, found in by_config.items()
+        }
+        raise ValueError(
+            "Empreintes de jury différentes : les scores ne viennent pas du même "
+            f"instrument, Richter mesurerait ce changement. Par config : {shown}"
+        )
+    return next(iter(union)) if union else None
+
+
+def require_min_pairs(result: "AlignmentResult", min_pairs: int) -> None:
+    n_kept = len(result.ids)
+    if n_kept < max(1, min_pairs):
+        raise SystemExit(
+            f"Pas assez de paires alignées : {n_kept} < {min_pairs}. "
+            "Compléter l'exam (relancer run-exam, il reprend) avant de lancer Richter."
+        )
+
+
 def align_clinical_scores(
     scores_by_config: dict[str, dict[int, float | None]],
     valid_response_ids_by_config: dict[str, set[int]] | None = None,
@@ -274,14 +310,19 @@ def get_aligned_clinical_from_dir(
     config_names: tuple[str, ...] = DEFAULT_CONFIGS,
     responses_dir: Path | None = None,
 ) -> AlignmentResult:
-    scores_by_config = {
-        name: load_clinical_by_id(clinical_adequacy_path(scores_dir, name))
-        for name in config_names
-    }
+    paths = {name: clinical_adequacy_path(scores_dir, name) for name in config_names}
+    missing = [str(path) for path in paths.values() if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(
+            "scores cliniques introuvables : " + ", ".join(missing)
+        )
+    fingerprint = check_same_jury(paths)
+    scores_by_config = {name: load_clinical_by_id(path) for name, path in paths.items()}
     valid_ids = None
     if responses_dir is not None:
         valid_ids = load_valid_response_ids_by_config(responses_dir, config_names)
-    return align_clinical_scores(scores_by_config, valid_ids)
+    result = align_clinical_scores(scores_by_config, valid_ids)
+    return replace(result, jury_fingerprint=fingerprint)
 
 
 def get_aligned_clinical(
@@ -306,6 +347,7 @@ def format_alignment_report(result: AlignmentResult) -> str:
     lines = [
         f"aligned on {excl['n_kept']} valid prompts",
         f"excluded {excl['n_excluded']} / {excl['n_union']}",
+        f"jury_fingerprint: {result.jury_fingerprint or 'absente (fixtures)'}",
     ]
     if excl.get("short_response_filter") != FILTER_ENABLED:
         lines.append(

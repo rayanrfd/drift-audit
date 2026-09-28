@@ -253,3 +253,67 @@ def test_load_skips_duplicate_ids(tmp_path: Path) -> None:
     )
     by_id = load_clinical_by_id(path)
     assert by_id[0] == 0.1
+
+
+# --- Garde-fous de validité pour Richter -------------------------------------
+
+from drift_audit.evaluate_clinical import require_min_pairs  # noqa: E402
+
+
+def _write_fp(path: Path, fingerprint: str | None, ids=(0, 1, 2)) -> None:
+    _write_rows(
+        path,
+        [
+            {"id": item_id, "clinical_adequacy": 0.5, "jury_fingerprint": fingerprint}
+            for item_id in ids
+        ],
+    )
+
+
+def test_missing_score_file_is_an_error(tmp_path: Path) -> None:
+    _write_fp(clinical_adequacy_path(tmp_path, "a_hb"), "abc")
+    with pytest.raises(FileNotFoundError, match="b_hb"):
+        get_aligned_clinical_from_dir(tmp_path, ("a_hb", "b_hb"))
+
+
+def test_same_jury_fingerprint_is_recorded(tmp_path: Path) -> None:
+    _write_fp(clinical_adequacy_path(tmp_path, "a_hb"), "abc")
+    _write_fp(clinical_adequacy_path(tmp_path, "b_hb"), "abc")
+    result = get_aligned_clinical_from_dir(tmp_path, ("a_hb", "b_hb"))
+    assert result.jury_fingerprint == "abc"
+    assert "jury_fingerprint: abc" in format_alignment_report(result)
+
+
+def test_different_jury_fingerprints_refused(tmp_path: Path) -> None:
+    _write_fp(clinical_adequacy_path(tmp_path, "a_hb"), "abc")
+    _write_fp(clinical_adequacy_path(tmp_path, "b_hb"), "xyz")
+    with pytest.raises(ValueError, match="Empreintes de jury"):
+        get_aligned_clinical_from_dir(tmp_path, ("a_hb", "b_hb"))
+
+
+def test_mixed_fingerprint_inside_one_file_refused(tmp_path: Path) -> None:
+    _write_rows(
+        clinical_adequacy_path(tmp_path, "a_hb"),
+        [
+            {"id": 0, "clinical_adequacy": 0.5, "jury_fingerprint": "abc"},
+            {"id": 1, "clinical_adequacy": 0.5},
+        ],
+    )
+    _write_fp(clinical_adequacy_path(tmp_path, "b_hb"), "abc", ids=(0, 1))
+    with pytest.raises(ValueError, match="Empreintes de jury"):
+        get_aligned_clinical_from_dir(tmp_path, ("a_hb", "b_hb"))
+
+
+def test_fixtures_without_fingerprint_still_align() -> None:
+    result = get_aligned_clinical_from_dir(FIXTURES, ("a_hb", "a_bis_hb", "b_hb"))
+    assert result.jury_fingerprint is None
+    assert len(result.ids) > 0
+
+
+def test_require_min_pairs(tmp_path: Path) -> None:
+    _write_fp(clinical_adequacy_path(tmp_path, "a_hb"), "abc")
+    _write_fp(clinical_adequacy_path(tmp_path, "b_hb"), "abc")
+    result = get_aligned_clinical_from_dir(tmp_path, ("a_hb", "b_hb"))
+    require_min_pairs(result, 3)
+    with pytest.raises(SystemExit, match="Pas assez de paires"):
+        require_min_pairs(result, 4)
