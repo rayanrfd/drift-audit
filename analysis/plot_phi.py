@@ -1,4 +1,5 @@
 # plot_phi.py
+import argparse
 import math
 import matplotlib.pyplot as plt
 import numpy as np
@@ -8,6 +9,7 @@ from drift_audit.audit.sequential import audit_testing
 from drift_audit.config import FIGURES_DIR, MODEL_A, MODEL_A_BIS, MODEL_B
 from drift_audit.evaluate import get_aligned_scores
 from drift_audit.audit.phi import Phi
+from drift_audit.storage import require_overwrite
 
 
 def make_scores(n, a, b_):
@@ -68,6 +70,20 @@ def real():
     print(f"saved {out}")
 
 
-if __name__ == "__main__":
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="autoriser l'ecrasement de phi_synthetic.png / phi_real.png",
+    )
+    args = parser.parse_args()
+    require_overwrite(
+        [FIGURES_DIR / "phi_synthetic.png", FIGURES_DIR / "phi_real.png"],
+        args.overwrite,
+    )
     synthetic()
     real()
+
+
+if __name__ == "__main__":
+    main()

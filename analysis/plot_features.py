@@ -11,6 +11,7 @@ from drift_audit.scoring.feature_env import ensure_feature_environment
 
 ensure_feature_environment()
 
+import argparse
 import math
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from drift_audit.evaluate_features import (
 from drift_audit.scoring.features import FEATURE_DIM
 from drift_audit.audit.merge import merge_balanced
 from drift_audit.audit.phi import PhiMulti
+from drift_audit.storage import require_overwrite
 
 OUT = FIGURES_DIR
 THRESHOLD = math.log(1.0 / ALPHA)
@@ -117,6 +119,23 @@ def streams_group():
     print(f"saved {OUT / 'streams_group.png'}")
 
 
-if __name__ == "__main__":
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="autoriser l'ecrasement de pipelines_comparison.png / streams_group.png",
+    )
+    args = parser.parse_args()
+    require_overwrite(
+        [
+            FIGURES_DIR / "pipelines_comparison.png",
+            FIGURES_DIR / "streams_group.png",
+        ],
+        args.overwrite,
+    )
     pipelines_comparison()
     streams_group()
+
+
+if __name__ == "__main__":
+    main()

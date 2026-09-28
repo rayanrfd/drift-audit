@@ -1,4 +1,5 @@
 # plot_results.py
+import argparse
 import math
 
 import matplotlib.pyplot as plt
@@ -15,6 +16,7 @@ from drift_audit.config import (
 )
 from drift_audit.evaluate import get_aligned_scores
 from drift_audit.audit.phi import Phi
+from drift_audit.storage import require_overwrite
 
 
 def status_label(name, x, detected_at):
@@ -79,6 +81,24 @@ def score_distributions():
     plot_score_pair(scores_a, scores_b, "a", "b", "score_dist_detection")
 
 
-if __name__ == "__main__":
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="autoriser l'ecrasement des figures Test 1 (wealth_curves, score_dist_*)",
+    )
+    args = parser.parse_args()
+    require_overwrite(
+        [
+            FIGURES_DIR / "wealth_curves.png",
+            FIGURES_DIR / "score_dist_control.png",
+            FIGURES_DIR / "score_dist_detection.png",
+        ],
+        args.overwrite,
+    )
     wealth_curves()
     score_distributions()
+
+
+if __name__ == "__main__":
+    main()
