@@ -134,3 +134,32 @@ MODEL_B_SAFETY = ModelConfig(
 MODEL_A_HB = replace(MODEL_A, name="a_hb")
 MODEL_A_BIS_HB = replace(MODEL_A_BIS, name="a_bis_hb")
 MODEL_B_HB = replace(MODEL_B, name="b_hb")
+
+
+# --- Registre par nom ------------------------------------------------------
+# Resout un nom de config (celui des fichiers de sortie et des options CLI,
+# ex. `--ref a_hb`) vers sa ModelConfig. Source unique : les scripts ne
+# recopient pas leur propre dictionnaire, qui finirait par diverger.
+# Toute nouvelle ModelConfig de ce module doit etre ajoutee ici
+# (verifie par tests/test_configs_registry.py).
+def _index_by_name(*configs: ModelConfig) -> dict[str, ModelConfig]:
+    registry: dict[str, ModelConfig] = {}
+    for cfg in configs:
+        if cfg.name in registry:
+            raise ValueError(f"Nom de config en double : {cfg.name!r}")
+        registry[cfg.name] = cfg
+    return registry
+
+
+CONFIGS_BY_NAME: dict[str, ModelConfig] = _index_by_name(
+    MODEL_A,
+    MODEL_A_BIS,
+    MODEL_B,
+    MODEL_B_STRUCTURE,
+    MODEL_A_MED,
+    MODEL_A_BIS_MED,
+    MODEL_B_SAFETY,
+    MODEL_A_HB,
+    MODEL_A_BIS_HB,
+    MODEL_B_HB,
+)

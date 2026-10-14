@@ -50,14 +50,9 @@ from drift_audit.config import (
     ALPHA,
     AUDIT_BATCH_SIZE,
     AUDIT_EPS,
+    CONFIGS_BY_NAME,
     DATA_DIR,
     FIGURES_DIR,
-    MODEL_A,
-    MODEL_A_BIS,
-    MODEL_A_BIS_HB,
-    MODEL_A_HB,
-    MODEL_B,
-    MODEL_B_HB,
     RESULTS_DIR,
 )
 from drift_audit.storage import file_hash, require_overwrite
@@ -65,14 +60,8 @@ from drift_audit.paths import PROJECT_ROOT
 
 OUT_DIR = FIGURES_DIR
 LOG_THRESHOLD = math.log(1.0 / ALPHA)
-NAMED_CONFIGS = {
-    "a": MODEL_A,
-    "a_bis": MODEL_A_BIS,
-    "b": MODEL_B,
-    "a_hb": MODEL_A_HB,
-    "a_bis_hb": MODEL_A_BIS_HB,
-    "b_hb": MODEL_B_HB,
-}
+# Registre commun (drift_audit/config.py), plus de copie locale.
+NAMED_CONFIGS = CONFIGS_BY_NAME
 TEST1_TRIPLE = ("a", "a_bis", "b")
 OFFICIAL_SUMMARY = RESULTS_DIR / "fpr_summary.json"
 
