@@ -25,6 +25,8 @@ Chaque test : un run dans l'ordre des ids, puis `--runs` permutations conjointes
         --scores-dir ../alive-drift/outputs/scores/jury3 --h1 B --runs 20 \\
         --out /tmp/exp_criteres_B.json
 
+    Autre référence : --ref L --h0 L_bis --h1 M.
+
 Lit directement les JSONL de alive-drift (outputs/scores/<run>/<config>.jsonl) :
 aucun import entre dépôts. N'écrit jamais dans outputs/results/.
 """
@@ -158,6 +160,8 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--scores-dir", type=Path, required=True)
     p.add_argument("--h1", default="B")
+    p.add_argument("--ref", default="A", help="la référence (défaut A)")
+    p.add_argument("--h0", default="A_bis", help="la copie de contrôle de la référence (défaut A_bis)")
     p.add_argument("--runs", type=int, default=20)
     p.add_argument("--seed0", type=int, default=0)
     p.add_argument("--methods", nargs="+",
@@ -170,21 +174,24 @@ def main(argv=None) -> int:
         raise SystemExit(f"{out} existe déjà")
     if out == official or official in out.parents:
         raise SystemExit("Refus d'écrire dans outputs/results/")
-    rows = {c: load(args.scores_dir, c) for c in ("A", "A_bis", args.h1)}
-    ids = sorted(set(rows["A"]) & set(rows["A_bis"]) & set(rows[args.h1]))
-    names = list(rows["A"][ids[0]]["criteria"])
+    ref, h0 = args.ref, args.h0
+    if len({ref, h0, args.h1}) != 3:
+        raise SystemExit(f"--ref, --h0 et --h1 doivent être trois configs différentes : {ref}, {h0}, {args.h1}")
+    rows = {c: load(args.scores_dir, c) for c in (ref, h0, args.h1)}
+    ids = sorted(set(rows[ref]) & set(rows[h0]) & set(rows[args.h1]))
+    names = list(rows[ref][ids[0]]["criteria"])
     juries = {(tuple(r["judges"]), r["grid"]) for c in rows.values() for r in c.values()}
     if len(juries) != 1:
         raise SystemExit(f"pas le même jury partout : {juries}")
     print(f"{len(ids)} questions alignées, {len(names)} critères, seuil par critère "
           f"log({len(names)}/{ALPHA}) = {math.log(len(names) / ALPHA):.2f}, lots de {AUDIT_BATCH_SIZE}")
     started = time.time()
-    doc = {"scores_dir": str(args.scores_dir), "h1": args.h1, "runs": args.runs, "seed0": args.seed0,
+    doc = {"scores_dir": str(args.scores_dir), "ref": ref, "h0": h0, "h1": args.h1, "runs": args.runs, "seed0": args.seed0,
            "alpha": ALPHA, "k": len(names), "fill": FILL, "n_aligned": len(ids),
            "jury": [list(j[0]) + [j[1]] for j in juries]}
-    for label, cur in (("H0", "A_bis"), ("H1", args.h1)):
-        print(f"\n== {label} : A contre {cur}")
-        doc[label] = hypothesis(rows["A"], rows[cur], ids, names, args.runs, args.seed0,
+    for label, cur in (("H0", h0), ("H1", args.h1)):
+        print(f"\n== {label} : {ref} contre {cur}")
+        doc[label] = hypothesis(rows[ref], rows[cur], ids, names, args.runs, args.seed0,
                                 set(args.methods))
         doc[label]["cur"] = cur
     doc["duration_s"] = round(time.time() - started, 1)
