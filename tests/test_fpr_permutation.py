@@ -139,6 +139,12 @@ def test_clinical_main_writes_payload(
     assert payload["config"]["score_files"]["a_hb"]["hash"]
     assert payload["config"]["n_runs"] == 1
     assert "outputs/results" not in str(out)
+    # scores venus d'ailleurs : pas de modèle mistral / dolphin inventé
+    for key in ("model_a", "model_a_bis", "model_b"):
+        assert payload["config"][key] is None
+        assert payload["config"][f"{key}_system_prompt"] is None
+    assert "--scores-dir" in payload["config"]["models_note"]
+    assert payload["config"]["score_files"]["a_hb"]["configs"] == []  # fixtures : pas de champ config
 
 
 def test_run_permutations_1d_and_2d() -> None:

@@ -36,6 +36,19 @@ def load_scores_sorted(path: Path) -> list[float]:
     return [r["score"] for r in rows]
 
 
+def distinct_values(path: Path, field: str) -> list[str]:
+    """Valeurs distinctes (triees) d'un champ texte dans un JSONL.
+
+    Les lignes sans ce champ, ou dont la valeur n'est pas un texte, sont
+    ignorees. Fichier absent : liste vide.
+    """
+    path = Path(path)
+    if not path.exists():
+        return []
+    values = {row.get(field) for row in read_jsonl(path)}
+    return sorted(v for v in values if isinstance(v, str))
+
+
 def file_hash(path: Path) -> str:
     """sha256 tronque du contenu binaire, meme format que config_hash."""
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]

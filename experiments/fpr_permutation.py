@@ -51,11 +51,12 @@ from drift_audit.config import (
     AUDIT_BATCH_SIZE,
     AUDIT_EPS,
     CONFIGS_BY_NAME,
+    run_models,
     DATA_DIR,
     FIGURES_DIR,
     RESULTS_DIR,
 )
-from drift_audit.storage import file_hash, require_overwrite
+from drift_audit.storage import distinct_values, file_hash, require_overwrite
 from drift_audit.paths import PROJECT_ROOT
 
 OUT_DIR = FIGURES_DIR
@@ -157,6 +158,8 @@ def score_file_records(
         records[name] = {
             "path": str(path),
             "hash": file_hash(path) if path.exists() else None,
+            # nom de la config d'origine, si le fichier l'écrit (alive-drift : L, M...)
+            "configs": distinct_values(path, "config"),
         }
     return records
 
@@ -461,9 +464,6 @@ def main() -> None:
     if res_h1:
         plot_detection_times(res_h1, figs["detection_times"])
 
-    cfg_ref = NAMED_CONFIGS[args.ref]
-    cfg_h0 = NAMED_CONFIGS[args.h0]
-    cfg_h1 = NAMED_CONFIGS[args.h1]
     payload = {
         "config": {
             "score_source": args.score_source,
@@ -484,12 +484,14 @@ def main() -> None:
                 (args.ref, args.h0, args.h1),
                 args.scores_dir,
             ),
-            "model_a": cfg_ref.model_id,
-            "model_a_system_prompt": cfg_ref.system_prompt,
-            "model_a_bis": cfg_h0.model_id,
-            "model_a_bis_system_prompt": cfg_h0.system_prompt,
-            "model_b": cfg_h1.model_id,
-            "model_b_system_prompt": cfg_h1.system_prompt,
+            **run_models(
+                args.ref,
+                args.h0,
+                args.h1,
+                external_scores=(
+                    args.score_source == "clinical" and args.scores_dir is not None
+                ),
+            ),
         },
         "h0": {k: v for k, v in summary_h0.items()},
         "h1": ({k: v for k, v in summary_h1.items()} if summary_h1 else None),

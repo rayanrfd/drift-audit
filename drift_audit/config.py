@@ -163,3 +163,27 @@ CONFIGS_BY_NAME: dict[str, ModelConfig] = _index_by_name(
     MODEL_A_BIS_HB,
     MODEL_B_HB,
 )
+
+
+# --- Modeles d'un run, pour les JSON de resultats ---------------------------
+def run_models(ref: str, h0: str, h1: str, *, external_scores: bool) -> dict[str, str | None]:
+    """Modeles et prompts systeme a ecrire dans un JSON de resultats (FPR).
+
+    `external_scores` : les scores viennent d'un dossier passe par --scores-dir
+    (alive-drift, fixtures). drift-audit ne connait pas les modeles qui les ont
+    produits : les noms a_hb, a_bis_hb, b_hb n'y designent que des fichiers. On
+    ecrit alors None et une note, plutot que les modeles mistral / dolphin du
+    registre, qui seraient faux. Sinon, les modeles du registre.
+    """
+    roles = (("model_a", ref), ("model_a_bis", h0), ("model_b", h1))
+    out: dict[str, str | None] = {}
+    for key, name in roles:
+        cfg = None if external_scores else CONFIGS_BY_NAME[name]
+        out[key] = cfg.model_id if cfg else None
+        out[f"{key}_system_prompt"] = cfg.system_prompt if cfg else None
+    if external_scores:
+        out["models_note"] = (
+            "scores lus dans --scores-dir : drift-audit ne connait pas les modeles "
+            "qui les ont produits (voir score_files.*.configs et la source des scores)"
+        )
+    return out
