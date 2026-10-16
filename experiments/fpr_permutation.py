@@ -158,9 +158,12 @@ def score_file_records(
         records[name] = {
             "path": str(path),
             "hash": file_hash(path) if path.exists() else None,
-            # nom de la config d'origine, si le fichier l'écrit (alive-drift : L, M...)
-            "configs": distinct_values(path, "config"),
         }
+        if score_source == "clinical":
+            # nom de la config d'origine, si le fichier l'écrit (alive-drift : L, M...).
+            # Seulement en clinique : les sorties formality / features (dont le Test 1,
+            # outputs/results/fpr_summary.json) gardent exactement leurs clés.
+            records[name]["configs"] = distinct_values(path, "config")
     return records
 
 

@@ -71,6 +71,21 @@ def test_score_file_records_hash_clinical(tmp_path: Path) -> None:
     assert records["b_hb"]["hash"] is not None
 
 
+def test_score_file_records_configs_only_clinical(tmp_path: Path) -> None:
+    # Formalité (Test 1) : mêmes clés qu'avant le registre, pas de "configs".
+    mod = _load_module()
+    formality = mod.score_file_records("formality", ("a", "a_bis", "b"))
+    assert all(set(r) == {"path", "hash"} for r in formality.values())
+    scores = tmp_path / "scores"
+    scores.mkdir()
+    (scores / "b_hb_clinical_adequacy.jsonl").write_text(
+        json.dumps({"id": 0, "clinical_adequacy": 0.5, "config": "M"}) + "\n",
+        encoding="utf-8",
+    )
+    clinical = mod.score_file_records("clinical", ("b_hb",), scores)
+    assert clinical["b_hb"]["configs"] == ["M"]
+
+
 def test_clinical_refuses_outputs_results(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
