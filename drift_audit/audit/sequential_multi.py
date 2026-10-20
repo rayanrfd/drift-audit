@@ -93,6 +93,11 @@ def audit_merged(
     Pour le pipeline C, d_i est la taille du groupe.
 
     Renvoie (historique fusionne, indice de detection, historiques par flux).
+
+    Attention : la regle par defaut (merge_balanced) n'est valide que si les
+    flux sont independants (voir merge.py). Pour des flux lies, passer
+    merge_fn=MERGE_RULES["average"] ou ["bonferroni"]. Le defaut n'est pas
+    change pour ne pas modifier les experiences deja faites (phase 2).
     """
     names = list(streams_m.keys())
     log_threshold = math.log(1.0 / alpha)

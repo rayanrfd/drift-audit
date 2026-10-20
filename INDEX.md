@@ -28,7 +28,7 @@ Inventaire des 47 fichiers `.py` du dépôt (hors `.venv`). Archivage fait le 24
 | `drift_audit/audit/__init__.py` | Docstring du sous-package audit. | Socle | — | non | garder |
 | `drift_audit/audit/phi.py` | Réseaux de pari `Phi` et `PhiMulti`. | Socle | `train_phi.py`, `sequential.py`, `sequential_multi.py`, `phase1_formality.py`, `phase2_features.py`, `fpr_permutation.py`, `test9_repeat.py`, `plot_phi.py`, `plot_results.py`, `plot_features.py`, `archive/tests/test_audit.py` | oui (§2.1) | garder |
 | `drift_audit/audit/train_phi.py` | Entraîne φ après le pari. | Socle | `sequential.py`, `sequential_multi.py` | oui (§2.1) | garder |
-| `drift_audit/audit/merge.py` | Règles de fusion de martingales (Bharti). | Phase 2 | `sequential_multi.py`, `phase2_features.py`, `test9_repeat.py`, `plot_features.py` | oui (§2.1) | garder |
+| `drift_audit/audit/merge.py` | Règles de fusion de martingales (Bharti). `average` et `bonferroni` valides quelle que soit la dépendance ; `product` et `balanced` seulement pour des flux indépendants (commentaire corrigé, morceau 39). | Phase 2 | `sequential_multi.py`, `phase2_features.py`, `test9_repeat.py`, `plot_features.py`, `criteria_audit.py`, `tests/test_merge.py` | oui (§2.1) | garder |
 | `drift_audit/audit/sequential.py` | Test séquentiel scalaire `audit_testing`. | Phase 1 | `phase1_formality.py`, `fpr_permutation.py`, `plot_phi.py`, `plot_results.py`, `archive/tests/test_audit.py` | oui (§2.1, cœur) | garder |
 | `drift_audit/audit/sequential_multi.py` | Test multi-flux `audit_multi` / `audit_merged`. | Phase 2 | `phase2_features.py`, `test9_repeat.py`, `plot_features.py` | oui (§2.1, P1-9) | garder |
 | `prompts/make_generic.py` | Génère les prompts génériques de la phase 1. | Phase 1 | — | non | garder |
@@ -43,6 +43,8 @@ Inventaire des 47 fichiers `.py` du dépôt (hors `.venv`). Archivage fait le 24
 | `experiments/generate_healthbench.py` | Génère `a_hb` / `a_bis_hb` / `b_hb`. | Phase 2 HealthBench | — | oui (§2.1, à étendre `--configs`) | garder |
 | `experiments/phase3_clinical.py` | Run Richter unique H0/H1 sur scores cliniques alignés. | P1-5 | `tests/test_phase3_clinical.py` | oui (P1-5) | garder |
 | `experiments/fpr_permutation.py` | FPR empirique par permutations conjointes (`--score-source formality|features|clinical`). | P1-6 | `tests/test_fpr_permutation.py` | oui (§2.1, P1-6, P2-9) | garder |
+| `experiments/criteria_audit.py` | Analyse par critère : un Richter par critère au seuil α/K (Bonferroni) et tests globaux `score`, `bonferroni`, `phi_multi`, `fusion_average` ; 150 permutations ; lit les scores d'alive-drift. Remplace l'expérience non relue `exp_criteres` (branche exp-criteres). | Morceau 39 (pré-enregistrement `pipeline/docs/protocol_criteres_gpt54_gpt55.md`) | `criteria_synthetic.py`, `tests/test_criteria_audit.py` | oui (campagne hb1000_gpt54_gpt55) | garder |
+| `experiments/criteria_synthetic.py` | Validation de `criteria_audit` sur données fabriquées (100 jeux indépendants, sans changement puis un critère changé), critères du §7 du pré-enregistrement. | Morceau 39 | `tests/test_criteria_synthetic.py` | oui (condition préalable) | garder |
 | `experiments/test9_repeat.py` | 50 répétitions reprenables des pipelines features. | Phase 2 | — | oui (modèle dose-réponse P1-7b) | garder |
 | `experiments/test9_analyze.py` | Tableau et boxplot des résultats du Test 9. | Phase 2 | — | non | garder |
 | `analysis/flatten_responses.py` | Dérive `b_structure` en aplatissant le Markdown, sans appel API. | Phase 2 | `phase2_sparse.py` | oui (modèle P1-7) | garder |

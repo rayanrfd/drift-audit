@@ -5,9 +5,18 @@ temps t et renvoient la log-richesse fusionnee. Le calcul reste en espace log
 de bout en bout : avec k flux dont certains peuvent atteindre exp(10), un
 calcul naif en echelle lineaire deborderait.
 
-Validite : le produit et la moyenne de martingales de test restent des
-martingales de test pour l'hypothese nulle globale, donc l'inegalite de Ville
-s'applique a la richesse fusionnee -- pas de correction supplementaire.
+Validite (corrige le 2026-10-20, morceau 39) :
+  - moyenne et bonferroni : TOUJOURS valides. Une moyenne de martingales de
+    test (memes donnees, memes instants) est une martingale de test, quelle
+    que soit la dependance entre flux (linearite de l'esperance) ; et
+    max / k <= moyenne. L'inegalite de Ville s'applique a la richesse fusionnee.
+  - produit et equilibre : valides SEULEMENT si les flux sont independants
+    (la moyenne d'un produit n'est le produit des moyennes que pour des
+    quantites independantes). Contre-exemple : deux flux identiques, produit
+    = W^2 ; W^2 >= 1/alpha revient a W >= 1/sqrt(alpha), soit jusqu'a
+    sqrt(alpha) de fausses alarmes (22 % pour alpha = 0,05). L'ancienne phrase
+    « le produit et la moyenne restent des martingales de test » etait fausse
+    pour des flux dependants (criteres d'une meme reponse, features liees).
 
 Regimes (Table 1 du papier, k grand et alpha petit) :
   - produit    : bon en regime dense (beaucoup de flux non-nuls)
@@ -27,7 +36,7 @@ def _logsumexp(values: list[float]) -> float:
 
 
 def merge_product(log_wealths: list[float]) -> float:
-    """W_prod = prod(W_i)  ->  log W_prod = sum(log W_i)."""
+    """W_prod = prod(W_i)  ->  log W_prod = sum(log W_i). Flux independants seulement."""
     return sum(log_wealths)
 
 
@@ -37,7 +46,7 @@ def merge_average(log_wealths: list[float]) -> float:
 
 
 def merge_balanced(log_wealths: list[float]) -> float:
-    """W_balance = 0.5 * W_ave + 0.5 * W_prod."""
+    """W_balance = 0.5 * W_ave + 0.5 * W_prod. Contient le produit : flux independants seulement."""
     log_ave = merge_average(log_wealths)
     log_prod = merge_product(log_wealths)
     return _logsumexp([log_ave + LOG_HALF, log_prod + LOG_HALF])
